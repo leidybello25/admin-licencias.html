@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel Licencias POS | Belloi.shop</title>
+  <meta name="theme-color" content="#0f172a">
+  <style>
+    :root {
+      --primary: #0f172a;
+      --accent: #facc15;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --green: #10b981;
+      --red: #ef4444;
+      --blue: #2563eb;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--primary); padding: 16px; }
+    .box { max-width: 980px; margin: auto; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(15,23,42,0.05); }
+    h1, h2, h3 { margin: 0 0 10px; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    input, select { width: 100%; padding: 10px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 0.92rem; }
+    button { border: none; border-radius: 10px; padding: 10px 14px; font-weight: 700; cursor: pointer; font-size: 0.9rem; }
+    .btn-yellow { background: var(--accent); color: #000; }
+    .btn-dark { background: var(--primary); color: #fff; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #f8fafc; color: var(--muted); }
+    .pill { padding: 3px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 800; }
+    .activo { background: #d1fae5; color: #065f46; }
+    .suspendido { background: #fee2e2; color: #991b1b; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="top-bar">
+      <div>
+        <h1>🔐 Panel de Licencias POS</h1>
+        <small style="color:var(--muted);">Gestión rápida de clientes y suscripciones</small>
+      </div>
+      <div class="actions">
+        <button class="btn-dark btn-sm" onclick="cargarClientes()">🔄 Actualizar</button>
+        <button class="btn-red btn-sm" onclick="salir()">Salir</button>
+      </div>
+    </div>
+
+    <div id="login-card" class="card" style="max-width:420px; margin:40px auto;">
+      <h2>Acceso Administrador</h2>
+      <p style="color:var(--muted); font-size:0.86rem;">Ingresa la clave maestra configurada en tu Apps Script.</p>
+      <input type="password" id="inp-clave" placeholder="Clave maestra" style="margin-bottom:10px;">
+      <button class="btn-yellow" style="width:100%;" onclick="entrar()">Entrar</button>
+      <p id="login-msg" style="color:var(--red); font-size:0.84rem; margin:8px 0 0;"></p>
+    </div>
+
+    <div id="panel-app" style="display:none;">
+      <div class="card">
+        <h3>➕ Nuevo Cliente POS</h3>
+        <div class="row">
+          <input type="text" id="new-negocio" placeholder="Nombre del negocio">
+          <input type="email" id="new-correo" placeholder="Correo cliente (opcional)">
+          <input type="date" id="new-vence" title="Fecha de vencimiento">
+          <select id="new-estado">
+            <option value="ACTIVO">ACTIVO</option>
+            <option value="SUSPENDIDO">SUSPENDIDO</option>
+          </select>
+        </div>
+        <div class="row" style="margin-top:10px; grid-template-columns: 1fr auto;">
+          <input type="text" id="new-api" placeholder="URL Web App (Apps Script) del cliente">
+          <button class="btn-green" onclick="crearCliente()">Guardar Cliente</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="top-bar" style="margin-bottom:6px;">
+          <h3 style="margin:0;">📋 Clientes Registrados</h3>
+          <input type="text" id="buscar-cli" placeholder="Buscar por ID o negocio..." oninput="renderTabla()" style="max-width:250px;">
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Negocio</th>
+                <th>Vence</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-clientes"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LIC_URL = "https://script.google.com/macros/s/AKfycbwdxAVJ_sghqQE-ijS-FaRhvEICEakBpTriKoLBsA4VJCpW_zurfT7w9Wh2sr9hXZfj-g/exec";
+    const POS_BASE_URL = window.location.href.replace(/admin-licencias\.html.*$/i, "index.html");
+    let claveMaestra = sessionStorage.getItem("lic_admin_key") || "";
+    let clientes = [];
+
+    if (claveMaestra) {
+      document.getElementById("login-card").style.display = "none";
+      document.getElementById("panel-app").style.display = "block";
+      cargarClientes();
+    }
+
+    async function entrar() {
+      const k = document.getElementById("inp-clave").value.trim();
+      if (!k) return;
+      claveMaestra = k;
+      const ok = await cargarClientes(true);
+      if (ok) {
+        sessionStorage.setItem("lic_admin_key", k);
+        document.getElementById("login-card").style.display = "none";
+        document.getElementById("panel-app").style.display = "block";
+      } else {
+        claveMaestra = "";
+        document.getElementById("login-msg").innerText = "Clave incorrecta o error de conexión.";
+      }
+    }
+
+    function salir() {
+      sessionStorage.removeItem("lic_admin_key");
+      location.reload();
+    }
+
+    async function cargarClientes(silencioso = false) {
+      try {
+        const res = await fetch(`${LIC_URL}?accion=listar&clave=${encodeURIComponent(claveMaestra)}`);
+        const data = await res.json();
+        if (!data.ok) {
+          if (!silencioso) alert(data.mensaje || "No se pudo cargar");
+          return false;
+        }
+        clientes = data.clientes || [];
+        renderTabla();
+        return true;
+      } catch (e) {
+        if (!silencioso) alert("Error al consultar licencias.");
+        return false;
+      }
+    }
+
+    function renderTabla() {
+      const q = (document.getElementById("buscar-cli").value || "").toLowerCase().trim();
+      const lista = clientes.filter(c =>
+        c.idCliente.toLowerCase().includes(q) || c.negocio.toLowerCase().includes(q)
+      );
+      document.getElementById("tabla-clientes").innerHTML = lista.map(c => `
+        <tr>
+          <td><strong>${c.idCliente}</strong></td>
+          <td>${c.negocio || "-"}<br><small style="color:var(--muted);">${c.correo || ""}</small></td>
+          <td>${c.fechaVencimiento || "Sin fecha"}</td>
+          <td><span class="pill ${c.estado === "ACTIVO" ? "activo" : "suspendido"}">${c.estado}</span></td>
+          <td class="actions">
+            <button class="btn-blue btn-sm" onclick="copiarEnlace('${c.idCliente}')">🔗 Link POS</button>
+            <button class="btn-yellow btn-sm" onclick="renovarMes('${c.idCliente}', '${c.fechaVencimiento}')">+30d</button>
+            <button class="${c.estado === "ACTIVO" ? "btn-red" : "btn-green"} btn-sm" onclick="toggleEstado('${c.idCliente}', '${c.estado}')">
+              ${c.estado === "ACTIVO" ? "Suspender" : "Activar"}
+            </button>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">Sin clientes</td></tr>`;
+    }
+
+    async function crearCliente() {
+      const negocio = document.getElementById("new-negocio").value.trim();
+      if (!negocio) return alert("Escribe el nombre del negocio.");
+      const payload = {
+        clave: claveMaestra,
+        accion: "crear",
+        negocio,
+        correo: document.getElementById("new-correo").value.trim(),
+        fechaInicio: new Date().toISOString().slice(0, 10),
+        fechaVencimiento: document.getElementById("new-vence").value,
+        estado: document.getElementById("new-estado").value,
+        apiUrl: document.getElementById("new-api").value.trim()
+      };
+      const res = await fetch(LIC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.ok) {
+        alert(`✅ Creado ${data.idCliente}`);
+        document.getElementById("new-negocio").value = "";
+        document.getElementById("new-correo").value = "";
+        document.getElementById("new-api").value = "";
+        cargarClientes();
+      } else {
+        alert(data.mensaje || "Error al crear");
+      }
+    }
+
+    async function toggleEstado(idCliente, estadoActual) {
+      const nuevoEstado = estadoActual === "ACTIVO" ? "SUSPENDIDO" : "ACTIVO";
+      const res = await fetch(LIC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ clave: claveMaestra, accion: "actualizar", idCliente, estado: nuevoEstado })
+      });
+      const data = await res.json();
+      if (data.ok) cargarClientes();
+      else alert(data.mensaje || "Error");
+    }
+
+    async function renovarMes(idCliente, fechaActual) {
+      const base = fechaActual ? new Date(fechaActual + "T00:00:00") : new Date();
+      base.setDate(base.getDate() + 30);
+      const nuevaFecha = base.toISOString().slice(0, 10);
+      const res = await fetch(LIC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ clave: claveMaestra, accion: "actualizar", idCliente, estado: "ACTIVO", fechaVencimiento: nuevaFecha })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        alert(`✅ Renovado hasta ${nuevaFecha}`);
+        cargarClientes();
+      } else {
+        alert(data.mensaje || "Error");
+      }
+    }
+
+    function copiarEnlace(idCliente) {
+      const sep = POS_BASE_URL.includes("?") ? "&" : "?";
+      const url = `${POS_BASE_URL}${sep}id=${encodeURIComponent(idCliente)}`;
+      navigator.clipboard?.writeText(url);
+      alert(`🔗 Enlace copiado:\n${url}`);
+    }
+  </script>
+</body>
+</html>
