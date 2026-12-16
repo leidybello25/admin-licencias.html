@@ -49,8 +49,8 @@
         <small style="color:var(--muted);">Gestión rápida de clientes y suscripciones</small>
       </div>
       <div class="actions">
-        <button class="btn-dark btn-sm" onclick="cargarClientes()">🔄 Actualizar</button>
-        <button class="btn-red btn-sm" onclick="salir()">Salir</button>
+        <button type="button" class="btn-dark btn-sm" onclick="cargarClientes()">🔄 Actualizar</button>
+        <button type="button" class="btn-red btn-sm" onclick="salir()">Salir</button>
       </div>
     </div>
 
@@ -58,7 +58,7 @@
       <h2>Acceso Administrador</h2>
       <p style="color:var(--muted); font-size:0.86rem;">Ingresa la clave maestra configurada en tu Apps Script.</p>
       <input type="password" id="inp-clave" placeholder="Clave maestra" style="margin-bottom:10px;">
-      <button class="btn-yellow" style="width:100%;" onclick="entrar()">Entrar</button>
+      <button type="button" class="btn-yellow" style="width:100%;" onclick="entrar()">Entrar</button>
       <p id="login-msg" style="color:var(--red); font-size:0.84rem; margin:8px 0 0;"></p>
     </div>
 
@@ -76,7 +76,7 @@
         </div>
         <div class="row" style="margin-top:10px; grid-template-columns: 1fr auto;">
           <input type="text" id="new-api" placeholder="URL Web App (Apps Script) del cliente">
-          <button class="btn-green" onclick="crearCliente()">Guardar Cliente</button>
+          <button type="button" class="btn-green" onclick="crearCliente()">Guardar Cliente</button>
         </div>
       </div>
 
@@ -143,8 +143,10 @@
           if (!silencioso) alert(data.mensaje || "No se pudo cargar");
           return false;
         }
-        clientes = data.clientes || [];
-        renderTabla();
+        if (Array.isArray(data.clientes)) {
+          clientes = data.clientes;
+          renderTabla();
+        }
         return true;
       } catch (e) {
         if (!silencioso) alert("Error al consultar licencias.");
@@ -164,9 +166,9 @@
           <td>${c.fechaVencimiento || "Sin fecha"}</td>
           <td><span class="pill ${c.estado === "ACTIVO" ? "activo" : "suspendido"}">${c.estado}</span></td>
           <td class="actions">
-            <button class="btn-blue btn-sm" onclick="copiarEnlace('${c.idCliente}')">🔗 Link POS</button>
-            <button class="btn-yellow btn-sm" onclick="renovarMes('${c.idCliente}', '${c.fechaVencimiento}')">+30d</button>
-            <button class="${c.estado === "ACTIVO" ? "btn-red" : "btn-green"} btn-sm" onclick="toggleEstado('${c.idCliente}', '${c.estado}')">
+            <button type="button" class="btn-blue btn-sm" onclick="copiarEnlace('${c.idCliente}')">🔗 Link POS</button>
+            <button type="button" class="btn-yellow btn-sm" onclick="renovarMes('${c.idCliente}', '${c.fechaVencimiento}')">+30d</button>
+            <button type="button" class="${c.estado === "ACTIVO" ? "btn-red" : "btn-green"} btn-sm" onclick="toggleEstado('${c.idCliente}', '${c.estado}')">
               ${c.estado === "ACTIVO" ? "Suspender" : "Activar"}
             </button>
           </td>
@@ -198,7 +200,7 @@
         document.getElementById("new-negocio").value = "";
         document.getElementById("new-correo").value = "";
         document.getElementById("new-api").value = "";
-        cargarClientes();
+        setTimeout(() => cargarClientes(), 600);
       } else {
         alert(data.mensaje || "Error al crear");
       }
@@ -212,7 +214,7 @@
         body: JSON.stringify({ clave: claveMaestra, accion: "actualizar", idCliente, estado: nuevoEstado })
       });
       const data = await res.json();
-      if (data.ok) cargarClientes();
+      if (data.ok) setTimeout(() => cargarClientes(), 600);
       else alert(data.mensaje || "Error");
     }
 
@@ -228,7 +230,7 @@
       const data = await res.json();
       if (data.ok) {
         alert(`✅ Renovado hasta ${nuevaFecha}`);
-        cargarClientes();
+        setTimeout(() => cargarClientes(), 600);
       } else {
         alert(data.mensaje || "Error");
       }
@@ -237,8 +239,23 @@
     function copiarEnlace(idCliente) {
       const sep = POS_BASE_URL.includes("?") ? "&" : "?";
       const url = `${POS_BASE_URL}${sep}id=${encodeURIComponent(idCliente)}`;
-      navigator.clipboard?.writeText(url);
-      alert(`🔗 Enlace copiado:\n${url}`);
+
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(url).catch(() => copiarFallback(url));
+      } else {
+        copiarFallback(url);
+      }
+      alert(`🔗 Enlace listo:\n${url}`);
+      renderTabla();
+    }
+
+    function copiarFallback(texto) {
+      const aux = document.createElement("textarea");
+      aux.value = texto;
+      document.body.appendChild(aux);
+      aux.select();
+      document.execCommand("copy");
+      document.body.removeChild(aux);
     }
   </script>
 </body>
