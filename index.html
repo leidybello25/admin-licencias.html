@@ -39,10 +39,13 @@
     .suspendido { background: #fee2e2; color: #991b1b; }
     .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .toast { background: #0f172a; color: #facc15; padding: 10px 12px; border-radius: 10px; font-size: 0.82rem; margin-bottom: 12px; display: none; word-break: break-all; }
   </style>
 </head>
 <body>
   <div class="box">
+    <div id="aviso-link" class="toast"></div>
+
     <div class="top-bar">
       <div>
         <h1>🔐 Panel de Licencias POS</h1>
@@ -107,12 +110,13 @@
     const LIC_URL = "https://script.google.com/macros/s/AKfycbwmwrr7lXhrg9RE-y07DsvnNJ1skNHvDAIXB-y0SjaLR2AjUZpKt7M0lr0lIrPnjSObrQ/exec";
     const POS_BASE_URL = window.location.href.replace(/admin-licencias\.html.*$/i, "index.html");
     let claveMaestra = sessionStorage.getItem("lic_admin_key") || "";
-    let clientes = [];
+    let clientes = JSON.parse(sessionStorage.getItem("lic_clientes_cache") || "[]");
 
     if (claveMaestra) {
       document.getElementById("login-card").style.display = "none";
       document.getElementById("panel-app").style.display = "block";
-      cargarClientes();
+      if (clientes.length) renderTabla();
+      cargarClientes(true);
     }
 
     async function entrar() {
@@ -132,6 +136,7 @@
 
     function salir() {
       sessionStorage.removeItem("lic_admin_key");
+      sessionStorage.removeItem("lic_clientes_cache");
       location.reload();
     }
 
@@ -140,24 +145,28 @@
         const res = await fetch(`${LIC_URL}?accion=listar&clave=${encodeURIComponent(claveMaestra)}`);
         const data = await res.json();
         if (!data.ok) {
-          if (!silencioso) alert(data.mensaje || "No se pudo cargar");
+          if (!silencioso) mostrarAviso(data.mensaje || "No se pudo cargar");
           return false;
         }
-        if (Array.isArray(data.clientes)) {
+        if (Array.isArray(data.clientes) && data.clientes.length > 0) {
           clientes = data.clientes;
+          sessionStorage.setItem("lic_clientes_cache", JSON.stringify(clientes));
+          renderTabla();
+        } else if (Array.isArray(data.clientes) && data.clientes.length === 0 && !clientes.length) {
           renderTabla();
         }
         return true;
       } catch (e) {
-        if (!silencioso) alert("Error al consultar licencias.");
-        return false;
+        if (!silencioso) mostrarAviso("Error al consultar licencias.");
+        return clientes.length > 0;
       }
     }
 
     function renderTabla() {
       const q = (document.getElementById("buscar-cli").value || "").toLowerCase().trim();
       const lista = clientes.filter(c =>
-        c.idCliente.toLowerCase().includes(q) || c.negocio.toLowerCase().includes(q)
+        String(c.idCliente || "").toLowerCase().includes(q) ||
+        String(c.negocio || "").toLowerCase().includes(q)
       );
       document.getElementById("tabla-clientes").innerHTML = lista.map(c => `
         <tr>
@@ -178,7 +187,7 @@
 
     async function crearCliente() {
       const negocio = document.getElementById("new-negocio").value.trim();
-      if (!negocio) return alert("Escribe el nombre del negocio.");
+      if (!negocio) return mostrarAviso("Escribe el nombre del negocio.");
       const payload = {
         clave: claveMaestra,
         accion: "crear",
@@ -196,13 +205,13 @@
       });
       const data = await res.json();
       if (data.ok) {
-        alert(`✅ Creado ${data.idCliente}`);
+        mostrarAviso(`✅ Creado ${data.idCliente}`);
         document.getElementById("new-negocio").value = "";
         document.getElementById("new-correo").value = "";
         document.getElementById("new-api").value = "";
-        setTimeout(() => cargarClientes(), 600);
+        setTimeout(() => cargarClientes(true), 600);
       } else {
-        alert(data.mensaje || "Error al crear");
+        mostrarAviso(data.mensaje || "Error al crear");
       }
     }
 
@@ -214,8 +223,8 @@
         body: JSON.stringify({ clave: claveMaestra, accion: "actualizar", idCliente, estado: nuevoEstado })
       });
       const data = await res.json();
-      if (data.ok) setTimeout(() => cargarClientes(), 600);
-      else alert(data.mensaje || "Error");
+      if (data.ok) setTimeout(() => cargarClientes(true), 600);
+      else mostrarAviso(data.mensaje || "Error");
     }
 
     async function renovarMes(idCliente, fechaActual) {
@@ -229,23 +238,22 @@
       });
       const data = await res.json();
       if (data.ok) {
-        alert(`✅ Renovado hasta ${nuevaFecha}`);
-        setTimeout(() => cargarClientes(), 600);
+        mostrarAviso(`✅ Renovado hasta ${nuevaFecha}`);
+        setTimeout(() => cargarClientes(true), 600);
       } else {
-        alert(data.mensaje || "Error");
+        mostrarAviso(data.mensaje || "Error");
       }
     }
 
     function copiarEnlace(idCliente) {
       const sep = POS_BASE_URL.includes("?") ? "&" : "?";
       const url = `${POS_BASE_URL}${sep}id=${encodeURIComponent(idCliente)}`;
-
       if (navigator.clipboard && window.isSecureContext) {
         navigator.clipboard.writeText(url).catch(() => copiarFallback(url));
       } else {
         copiarFallback(url);
       }
-      alert(`🔗 Enlace listo:\n${url}`);
+      mostrarAviso(`🔗 Link copiado: ${url}`);
       renderTabla();
     }
 
@@ -256,6 +264,12 @@
       aux.select();
       document.execCommand("copy");
       document.body.removeChild(aux);
+    }
+
+    function mostrarAviso(msg) {
+      const el = document.getElementById("aviso-link");
+      el.textContent = msg;
+      el.style.display = "block";
     }
   </script>
 </body>
