@@ -108,7 +108,7 @@
 
   <script>
     const LIC_URL = "https://script.google.com/macros/s/AKfycbwmwrr7lXhrg9RE-y07DsvnNJ1skNHvDAIXB-y0SjaLR2AjUZpKt7M0lr0lIrPnjSObrQ/exec";
-    const POS_BASE_URL = window.location.href.replace(/admin-licencias\.html.*$/i, "index.html");
+    const POS_BASE_URL = "https://pos.belloi.shop/";
     let claveMaestra = sessionStorage.getItem("lic_admin_key") || "";
     let clientes = JSON.parse(sessionStorage.getItem("lic_clientes_cache") || "[]");
 
@@ -254,7 +254,6 @@
         copiarFallback(url);
       }
       mostrarAviso(`🔗 Link copiado: ${url}`);
-      renderTabla();
     }
 
     function copiarFallback(texto) {
