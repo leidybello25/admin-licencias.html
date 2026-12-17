@@ -150,7 +150,7 @@
 
     function diasRestantes(fechaStr) {
       if (!fechaStr) return null;
-      const limp = String(fechaStr).trim().slice(0, 10);
+      const limp = String(fechaStr).replace(/^'/, "").trim().slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(limp)) return null;
       const ahora = new Date();
       const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
@@ -176,8 +176,6 @@
 
     function salir() {
       sessionStorage.removeItem("lic_admin_key");
-      localStorage.removeItem("lic_dias_por_cliente");
-      localStorage.removeItem("lic_nuevo_dias");
       location.reload();
     }
 
@@ -209,7 +207,7 @@
       document.getElementById("tabla-clientes").innerHTML = lista.map(c => {
         const restan = diasRestantes(c.fechaVencimiento);
         const txtRestan = restan === null ? "" : (restan >= 0 ? `(${restan}d)` : `(Vencido)`);
-        const valDias = (typeof restan === "number" && !isNaN(restan) && restan > 0) ? restan : 30;
+        const valDias = (typeof restan === "number" && !isNaN(restan) && restan >= 0) ? restan : 30;
         return `
         <tr>
           <td><strong>${c.idCliente}</strong></td>
@@ -259,7 +257,7 @@
         document.getElementById("new-negocio").value = "";
         document.getElementById("new-correo").value = "";
         document.getElementById("new-api").value = "";
-        await cargarClientes(true);
+        setTimeout(() => cargarClientes(true), 1000);
       } else {
         mostrarAviso(data.mensaje || "Error al crear");
       }
@@ -278,7 +276,7 @@
         if (cli) cli.estado = nuevoEstado;
         renderTabla();
         mostrarAviso(`✅ ${idCliente} ahora está ${nuevoEstado}`);
-        await cargarClientes(true);
+        setTimeout(() => cargarClientes(true), 1000);
       } else {
         mostrarAviso(data.mensaje || "Error");
       }
@@ -287,6 +285,7 @@
     async function aplicarDias(idCliente) {
       const dias = Math.max(1, Number(document.getElementById(`dias-${idCliente}`)?.value) || 30);
       const nuevaFecha = calcularFechaDesdeHoy(dias);
+      mostrarAviso(`⏳ Guardando ${dias} días para ${idCliente}...`);
       const res = await fetch(LIC_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -303,14 +302,14 @@
       if (data.ok) {
         const cli = clientes.find(x => x.idCliente === idCliente);
         if (cli) {
-          cli.fechaVencimiento = nuevaFecha;
+          cli.fechaVencimiento = data.fechaVencimiento || nuevaFecha;
           cli.estado = "ACTIVO";
         }
         renderTabla();
-        mostrarAviso(`✅ ${idCliente}: ${dias} días asignados (vence ${nuevaFecha})`);
-        await cargarClientes(true);
+        mostrarAviso(`✅ ${idCliente}: ${dias} días guardados (vence ${data.fechaVencimiento || nuevaFecha})`);
+        setTimeout(() => cargarClientes(true), 1200);
       } else {
-        mostrarAviso(data.mensaje || "Error");
+        mostrarAviso(data.mensaje || "Error al guardar");
       }
     }
 
