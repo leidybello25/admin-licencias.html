@@ -19,7 +19,7 @@
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--primary); padding: 16px; }
-    .box { max-width: 1020px; margin: auto; }
+    .box { max-width: 1060px; margin: auto; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(15,23,42,0.05); }
     h1, h2, h3 { margin: 0 0 10px; }
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
@@ -30,7 +30,10 @@
     .btn-green { background: var(--green); color: #fff; }
     .btn-red { background: var(--red); color: #fff; }
     .btn-blue { background: var(--blue); color: #fff; }
-    .btn-sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
+    .btn-ghost { background: #e2e8f0; color: #0f172a; }
+    .btn-sm { padding: 6px 9px; font-size: 0.76rem; border-radius: 8px; }
+    .presets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+    .preset-label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; }
     th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
     th { background: #f8fafc; color: var(--muted); }
@@ -38,8 +41,8 @@
     .activo { background: #d1fae5; color: #065f46; }
     .suspendido { background: #fee2e2; color: #991b1b; }
     .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-    .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    .days-input { width: 64px !important; padding: 5px 6px !important; font-size: 0.8rem !important; text-align: center; font-weight: 700; }
+    .actions { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .days-input { width: 68px !important; padding: 5px 6px !important; font-size: 0.8rem !important; text-align: center; font-weight: 700; }
     .toast { background: #0f172a; color: #facc15; padding: 10px 12px; border-radius: 10px; font-size: 0.82rem; margin-bottom: 12px; display: none; word-break: break-all; }
   </style>
 </head>
@@ -50,7 +53,7 @@
     <div class="top-bar">
       <div>
         <h1>🔐 Panel de Licencias POS</h1>
-        <small style="color:var(--muted);">Gestión rápida de clientes, pruebas y mensualidades</small>
+        <small style="color:var(--muted);">Gestión de clientes, pruebas (15d), mensualidades (30d), trimestres (90d) y anualidades (365d)</small>
       </div>
       <div class="actions">
         <button type="button" class="btn-dark btn-sm" onclick="cargarClientes()">🔄 Actualizar</button>
@@ -72,11 +75,18 @@
         <div class="row">
           <input type="text" id="new-negocio" placeholder="Nombre del negocio">
           <input type="email" id="new-correo" placeholder="Correo cliente (opcional)">
-          <input type="number" id="new-dias" value="15" min="1" placeholder="Días (ej: 15 o 30)" title="Días de vigencia desde hoy">
+          <input type="number" id="new-dias" value="30" min="1" placeholder="Días (ej: 15, 30, 90, 365)" title="Días de vigencia desde hoy">
           <select id="new-estado">
             <option value="ACTIVO">ACTIVO</option>
             <option value="SUSPENDIDO">SUSPENDIDO</option>
           </select>
+        </div>
+        <div class="presets">
+          <span class="preset-label">Plazos rápidos:</span>
+          <button type="button" class="btn-ghost btn-sm" onclick="setNuevoDias(15)">15d (Prueba)</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setNuevoDias(30)">30d (1 mes)</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setNuevoDias(90)">90d (3 meses)</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setNuevoDias(365)">365d (1 año)</button>
         </div>
         <div class="row" style="margin-top:10px; grid-template-columns: 1fr auto;">
           <input type="text" id="new-api" placeholder="URL Web App (Apps Script) del cliente">
@@ -120,9 +130,18 @@
       cargarClientes(true);
     }
 
+    function setNuevoDias(dias) {
+      document.getElementById("new-dias").value = Number(dias);
+    }
+
+    function setFilaDias(idCliente, dias) {
+      const inp = document.getElementById(`dias-${idCliente}`);
+      if (inp) inp.value = Number(dias);
+    }
+
     function calcularFechaDesdeHoy(dias) {
       const d = new Date();
-      d.setDate(d.getDate() + Number(dias || 15));
+      d.setDate(d.getDate() + Math.max(1, Number(dias || 30)));
       return d.toISOString().slice(0, 10);
     }
 
@@ -184,7 +203,7 @@
       );
       document.getElementById("tabla-clientes").innerHTML = lista.map(c => {
         const restan = diasRestantes(c.fechaVencimiento);
-        const txtRestan = restan === null ? "" : (restan > 0 ? `(${restan}d)` : `(Vencido)`);
+        const txtRestan = restan === null ? "" : (restan >= 0 ? `(${restan}d)` : `(Vencido)`);
         return `
         <tr>
           <td><strong>${c.idCliente}</strong></td>
@@ -193,7 +212,11 @@
           <td><span class="pill ${c.estado === "ACTIVO" ? "activo" : "suspendido"}">${c.estado}</span></td>
           <td class="actions">
             <button type="button" class="btn-blue btn-sm" onclick="copiarEnlace('${c.idCliente}')">🔗 Link</button>
-            <input type="number" id="dias-${c.idCliente}" class="days-input" value="15" min="1" title="Cantidad de días">
+            <button type="button" class="btn-ghost btn-sm" onclick="setFilaDias('${c.idCliente}', 15)">15d</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="setFilaDias('${c.idCliente}', 30)">30d</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="setFilaDias('${c.idCliente}', 90)">90d</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="setFilaDias('${c.idCliente}', 365)">365d</button>
+            <input type="number" id="dias-${c.idCliente}" class="days-input" value="30" min="1" title="Cantidad de días">
             <button type="button" class="btn-yellow btn-sm" onclick="aplicarDias('${c.idCliente}')">+Días</button>
             <button type="button" class="${c.estado === "ACTIVO" ? "btn-red" : "btn-green"} btn-sm" onclick="toggleEstado('${c.idCliente}', '${c.estado}')">
               ${c.estado === "ACTIVO" ? "Desactivar" : "Activar"}
@@ -206,12 +229,13 @@
     async function crearCliente() {
       const negocio = document.getElementById("new-negocio").value.trim();
       if (!negocio) return mostrarAviso("Escribe el nombre del negocio.");
-      const dias = Number(document.getElementById("new-dias").value) || 15;
+      const dias = Math.max(1, Number(document.getElementById("new-dias").value) || 30);
       const payload = {
         clave: claveMaestra,
         accion: "crear",
         negocio,
         correo: document.getElementById("new-correo").value.trim(),
+        dias,
         fechaInicio: new Date().toISOString().slice(0, 10),
         fechaVencimiento: calcularFechaDesdeHoy(dias),
         estado: document.getElementById("new-estado").value,
@@ -224,7 +248,7 @@
       });
       const data = await res.json();
       if (data.ok) {
-        mostrarAviso(`✅ Creado ${data.idCliente} (${dias} días)`);
+        mostrarAviso(`✅ Creado ${data.idCliente} (${dias} días, vence ${payload.fechaVencimiento})`);
         document.getElementById("new-negocio").value = "";
         document.getElementById("new-correo").value = "";
         document.getElementById("new-api").value = "";
@@ -251,12 +275,19 @@
     }
 
     async function aplicarDias(idCliente) {
-      const dias = Number(document.getElementById(`dias-${idCliente}`)?.value) || 15;
+      const dias = Math.max(1, Number(document.getElementById(`dias-${idCliente}`)?.value) || 30);
       const nuevaFecha = calcularFechaDesdeHoy(dias);
       const res = await fetch(LIC_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ clave: claveMaestra, accion: "actualizar", idCliente, estado: "ACTIVO", fechaVencimiento: nuevaFecha })
+        body: JSON.stringify({
+          clave: claveMaestra,
+          accion: "actualizar",
+          idCliente,
+          dias,
+          estado: "ACTIVO",
+          fechaVencimiento: nuevaFecha
+        })
       });
       const data = await res.json();
       if (data.ok) {
