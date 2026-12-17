@@ -75,7 +75,7 @@
         <div class="row">
           <input type="text" id="new-negocio" placeholder="Nombre del negocio">
           <input type="email" id="new-correo" placeholder="Correo cliente (opcional)">
-          <input type="number" id="new-dias" value="30" min="1" placeholder="Días (ej: 15, 30, 90, 365)" title="Días de vigencia desde hoy">
+          <input type="number" id="new-dias" value="30" min="1" placeholder="Días (ej: 15, 30, 90, 365)" title="Días de vigencia desde hoy" oninput="guardarDiasNuevo(this.value)">
           <select id="new-estado">
             <option value="ACTIVO">ACTIVO</option>
             <option value="SUSPENDIDO">SUSPENDIDO</option>
@@ -122,6 +122,10 @@
     const POS_BASE_URL = "https://pos.belloi.shop/";
     let claveMaestra = sessionStorage.getItem("lic_admin_key") || "";
     let clientes = JSON.parse(sessionStorage.getItem("lic_clientes_cache") || "[]");
+    let diasGuardados = JSON.parse(localStorage.getItem("lic_dias_por_cliente") || "{}");
+
+    const diasInicialNuevo = Number(localStorage.getItem("lic_nuevo_dias") || 30);
+    document.getElementById("new-dias").value = diasInicialNuevo;
 
     if (claveMaestra) {
       document.getElementById("login-card").style.display = "none";
@@ -130,13 +134,28 @@
       cargarClientes(true);
     }
 
+    function guardarDiasNuevo(val) {
+      const n = Math.max(1, Number(val) || 30);
+      localStorage.setItem("lic_nuevo_dias", String(n));
+    }
+
     function setNuevoDias(dias) {
-      document.getElementById("new-dias").value = Number(dias);
+      const n = Math.max(1, Number(dias));
+      document.getElementById("new-dias").value = n;
+      guardarDiasNuevo(n);
+    }
+
+    function guardarDiasFila(idCliente, val) {
+      const n = Math.max(1, Number(val) || 30);
+      diasGuardados[idCliente] = n;
+      localStorage.setItem("lic_dias_por_cliente", JSON.stringify(diasGuardados));
     }
 
     function setFilaDias(idCliente, dias) {
+      const n = Math.max(1, Number(dias));
       const inp = document.getElementById(`dias-${idCliente}`);
-      if (inp) inp.value = Number(dias);
+      if (inp) inp.value = n;
+      guardarDiasFila(idCliente, n);
     }
 
     function calcularFechaDesdeHoy(dias) {
@@ -150,6 +169,13 @@
       const hoy = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00");
       const vence = new Date(String(fechaStr).slice(0, 10) + "T00:00:00");
       return Math.ceil((vence - hoy) / 86400000);
+    }
+
+    function obtenerDiasValorFila(c) {
+      if (diasGuardados[c.idCliente]) return Number(diasGuardados[c.idCliente]);
+      const rest = diasRestantes(c.fechaVencimiento);
+      if (typeof rest === "number" && !isNaN(rest) && rest > 0) return rest;
+      return 30;
     }
 
     async function entrar() {
@@ -181,11 +207,9 @@
           if (!silencioso) mostrarAviso(data.mensaje || "No se pudo cargar");
           return false;
         }
-        if (Array.isArray(data.clientes) && data.clientes.length > 0) {
+        if (Array.isArray(data.clientes)) {
           clientes = data.clientes;
           sessionStorage.setItem("lic_clientes_cache", JSON.stringify(clientes));
-          renderTabla();
-        } else if (Array.isArray(data.clientes) && data.clientes.length === 0 && !clientes.length) {
           renderTabla();
         }
         return true;
@@ -204,6 +228,7 @@
       document.getElementById("tabla-clientes").innerHTML = lista.map(c => {
         const restan = diasRestantes(c.fechaVencimiento);
         const txtRestan = restan === null ? "" : (restan >= 0 ? `(${restan}d)` : `(Vencido)`);
+        const valDias = obtenerDiasValorFila(c);
         return `
         <tr>
           <td><strong>${c.idCliente}</strong></td>
@@ -216,7 +241,7 @@
             <button type="button" class="btn-ghost btn-sm" onclick="setFilaDias('${c.idCliente}', 30)">30d</button>
             <button type="button" class="btn-ghost btn-sm" onclick="setFilaDias('${c.idCliente}', 90)">90d</button>
             <button type="button" class="btn-ghost btn-sm" onclick="setFilaDias('${c.idCliente}', 365)">365d</button>
-            <input type="number" id="dias-${c.idCliente}" class="days-input" value="30" min="1" title="Cantidad de días">
+            <input type="number" id="dias-${c.idCliente}" class="days-input" value="${valDias}" min="1" title="Cantidad de días" oninput="guardarDiasFila('${c.idCliente}', this.value)">
             <button type="button" class="btn-yellow btn-sm" onclick="aplicarDias('${c.idCliente}')">+Días</button>
             <button type="button" class="${c.estado === "ACTIVO" ? "btn-red" : "btn-green"} btn-sm" onclick="toggleEstado('${c.idCliente}', '${c.estado}')">
               ${c.estado === "ACTIVO" ? "Desactivar" : "Activar"}
@@ -248,6 +273,7 @@
       });
       const data = await res.json();
       if (data.ok) {
+        if (data.idCliente) guardarDiasFila(data.idCliente, dias);
         mostrarAviso(`✅ Creado ${data.idCliente} (${dias} días, vence ${payload.fechaVencimiento})`);
         document.getElementById("new-negocio").value = "";
         document.getElementById("new-correo").value = "";
@@ -276,6 +302,7 @@
 
     async function aplicarDias(idCliente) {
       const dias = Math.max(1, Number(document.getElementById(`dias-${idCliente}`)?.value) || 30);
+      guardarDiasFila(idCliente, dias);
       const nuevaFecha = calcularFechaDesdeHoy(dias);
       const res = await fetch(LIC_URL, {
         method: "POST",
