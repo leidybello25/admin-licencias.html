@@ -142,14 +142,21 @@
       const d = new Date();
       d.setHours(12, 0, 0, 0);
       d.setDate(d.getDate() + Math.max(1, Number(dias || 30)));
-      return d.toISOString().slice(0, 10);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
     }
 
     function diasRestantes(fechaStr) {
       if (!fechaStr) return null;
-      const hoy = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00");
-      const vence = new Date(String(fechaStr).slice(0, 10) + "T00:00:00");
-      return Math.ceil((vence - hoy) / 86400000);
+      const limp = String(fechaStr).trim().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(limp)) return null;
+      const ahora = new Date();
+      const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+      const [y, m, d] = limp.split("-").map(Number);
+      const vence = new Date(y, m - 1, d);
+      return Math.round((vence - hoy) / 86400000);
     }
 
     async function entrar() {
@@ -176,7 +183,7 @@
 
     async function cargarClientes(silencioso = false) {
       try {
-        const res = await fetch(`${LIC_URL}?accion=listar&clave=${encodeURIComponent(claveMaestra)}&t=${Date.now()}`);
+        const res = await fetch(`${LIC_URL}?accion=listar&clave=${encodeURIComponent(claveMaestra)}&t=${Date.now()}`, { cache: "no-store" });
         const data = await res.json();
         if (!data.ok) {
           if (!silencioso) mostrarAviso(data.mensaje || "No se pudo cargar");
@@ -236,7 +243,7 @@
         negocio,
         correo: document.getElementById("new-correo").value.trim(),
         dias,
-        fechaInicio: new Date().toISOString().slice(0, 10),
+        fechaInicio: calcularFechaDesdeHoy(0),
         fechaVencimiento,
         estado: document.getElementById("new-estado").value,
         apiUrl: document.getElementById("new-api").value.trim()
